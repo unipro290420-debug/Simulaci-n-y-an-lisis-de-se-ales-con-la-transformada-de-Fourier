@@ -1,0 +1,101 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# =============================================================================
+# CONFIGURACIÓN INICIAL DE LA SIMULACIÓN
+# =============================================================================
+Fs = 1000          # Frecuencia de muestreo (Hz)
+T = 1 / Fs         # Periodo de muestreo
+L = 2000           # Longitud de la señal (número de muestras)
+t = np.arange(-L//2, L//2) * T  # Vector de tiempo centrado en cero
+
+# Vector de frecuencias para graficar el espectro centrado (Fast Fourier Transform)
+frequencies = np.fft.fftshift(np.fft.fftfreq(L, d=T))
+
+def obtener_espectro(senal):
+    """Función auxiliar para calcular la FFT centrada, magnitud y fase"""
+    X = np.fft.fftshift(np.fft.fft(senal))
+    magnitud = np.abs(X) / L  # Normalización
+    # Filtramos ruido numérico menor a 1e-10 para evitar fases erráticas
+    fase = np.angle(np.where(magnitud > 1e-10, X, 0)) 
+    return magnitud, fase
+
+# =============================================================================
+# 1. PULSO RECTANGULAR
+# =============================================================================
+ancho_pulso = 0.2  # Duración del pulso en segundos
+pulso_rect = np.where(np.abs(t) <= ancho_pulso / 2, 1.0, 0.0)
+mag_rect, fase_rect = obtener_espectro(pulso_rect)
+
+# =============================================================================
+# 2. FUNCIÓN SENOIDAL
+# =============================================================================
+f0 = 10  # Frecuencia de la senoidal (10 Hz)
+senal_seno = np.sin(2 * np.pi * f0 * t)
+mag_seno, fase_seno = obtener_espectro(senal_seno)
+
+# =============================================================================
+# 3. FUNCIÓN ESCALÓN UNITARIO (APROXIMACIÓN TRUNCADA)
+# =============================================================================
+escalon = np.where(t >= 0, 1.0, 0.0)
+mag_escalon, fase_escalon = obtener_espectro(escalon)
+
+# =============================================================================
+# 4. VERIFICACIÓN DE PROPIEDAD: LINEALIDAD
+#     F{a * x1(t) + b * x2(t)} = a * X1(f) + b * X2(f)
+# =============================================================================
+a, b = 1.5, 2.0
+combinacion_tiempo = a * pulso_rect + b * senal_seno
+# FFT de la combinación lineal
+mag_comb_directa, _ = obtener_espectro(combinacion_tiempo)
+# Combinación lineal de las FFTs individuales
+mag_comb_teorica = a * mag_rect + b * mag_seno
+
+# =============================================================================
+# VISUALIZACIÓN DE RESULTADOS
+# =============================================================================
+def graficar_senal(t, senal, freqs, mag, fase, titulo):
+    fig, axs = plt.subplots(1, 3, figsize=(15, 4))
+    
+    # Dominio del Tiempo
+    axs[0].plot(t, senal, color='blue')
+    axs[0].set_title(f'{titulo} - Tiempo')
+    axs[0].set_xlabel('Tiempo (s)')
+    axs[0].set_ylabel('Amplitud')
+    axs[0].grid(True)
+    
+    # Dominio de la Frecuencia - Magnitud
+    axs[1].plot(freqs, mag, color='red')
+    axs[1].set_title('Espectro de Magnitud')
+    axs[1].set_xlabel('Frecuencia (Hz)')
+    axs[1].set_ylabel('|X(f)|')
+    axs[1].set_xlim(-50, 50)  # Zoom a las frecuencias bajas para mejor visualización
+    axs[1].grid(True)
+    
+    # Dominio de la Frecuencia - Fase
+    axs[2].plot(freqs, fase, color='green')
+    axs[2].set_title('Espectro de Fase')
+    axs[2].set_xlabel('Frecuencia (Hz)')
+    axs[2].set_ylabel('Fase (rad)')
+    axs[2].set_xlim(-50, 50)
+    axs[2].grid(True)
+    
+    plt.tight_layout()
+    plt.show()
+
+# Renderizar las gráficas de las señales básicas
+graficar_senal(t, pulso_rect, frequencies, mag_rect, fase_rect, "Pulso Rectangular")
+graficar_senal(t, senal_seno, frequencies, mag_seno, fase_seno, "Función Senoidal")
+graficar_senal(t, escalon, frequencies, mag_escalon, fase_escalon, "Función Escalón")
+
+# Gráfica de Verificación de Linealidad
+plt.figure(figsize=(10, 4))
+plt.plot(frequencies, mag_comb_directa, label='FFT de la suma combinada', linewidth=2)
+plt.plot(frequencies, mag_comb_teorica, '--', label='Suma de FFTs individuales', linewidth=2)
+plt.title('Verificación de la Propiedad de Linealidad')
+plt.xlabel('Frecuencia (Hz)')
+plt.ylabel('Magnitud')
+plt.xlim(-30, 30)
+plt.legend()
+plt.grid(True)
+plt.show()
